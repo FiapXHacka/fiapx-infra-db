@@ -139,7 +139,7 @@ Os papéis IAM das cargas de trabalho no EKS devem receber acesso somente ao seg
 
 ## Armazenamento de vídeos
 
-O bucket `fiapx-videos-<environment>` é criado privado, com Block Public Access, ownership `BucketOwnerEnforced` e SSE-S3. O versionamento não é habilitado. O lifecycle remove objetos em `uploads/` após 7 dias, objetos em `results/` após 30 dias e aborta uploads multipart incompletos após 1 dia.
+O bucket `fiapx-videos-<environment>` é criado privado, com Block Public Access, ownership `BucketOwnerEnforced` e SSE-S3. O versionamento não é habilitado e a política nega requisições sem HTTPS. Os logs de acesso são enviados a um bucket privado separado, criptografado com SSE-S3, e expiram após 90 dias. O lifecycle do bucket de vídeos remove objetos em `uploads/` após 7 dias, objetos em `results/` após 30 dias e aborta uploads multipart incompletos após 1 dia.
 
 Antes do `terraform plan`, informe a origem exata do front/demo e os ARNs das roles de workload da `video-api` e do `video-processor`. A issue [FiapXHacka/fiapx-infra-k8s#3](https://github.com/FiapXHacka/fiapx-infra-k8s/issues/3), que provisiona essas roles (IRSA/Pod Identity), ainda precisa ser concluída e aplicada; enquanto isso, os outputs `video_api_irsa_role_arn` e `video_processor_irsa_role_arn` podem não estar disponíveis. Depois de implementados, obtenha os valores com `terraform output video_api_irsa_role_arn` e `terraform output video_processor_irsa_role_arn` no repositório `fiapx-infra-k8s`. São os ARNs das roles assumidas pelos pods, não a role OIDC usada pelo GitHub Actions.
 

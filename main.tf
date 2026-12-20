@@ -27,13 +27,16 @@ data "aws_security_groups" "eks_nodes" {
   }
 }
 
+data "aws_caller_identity" "current" {}
+
 locals {
   common_tags = {
     Project   = var.project_name
     ManagedBy = "Terraform"
   }
 
-  video_bucket_name = "${var.project_name}-videos-${var.environment}"
+  video_bucket_name             = "${var.project_name}-videos-${var.environment}"
+  video_access_logs_bucket_name = "${local.video_bucket_name}-logs-${data.aws_caller_identity.current.account_id}"
 
   services = {
     "identity-service" = {
@@ -59,8 +62,25 @@ resource "aws_s3_bucket" "videos" {
   })
 }
 
+resource "aws_s3_bucket" "video_access_logs" {
+  bucket = local.video_access_logs_bucket_name
+
+  tags = merge(local.common_tags, {
+    Name = local.video_access_logs_bucket_name
+  })
+}
+
 resource "aws_s3_bucket_public_access_block" "videos" {
   bucket = aws_s3_bucket.videos.id
+
+  block_public_acls       = true
+  block_public_policy     = true
+  ignore_public_acls      = true
+  restrict_public_buckets = true
+}
+
+resource "aws_s3_bucket_public_access_block" "video_access_logs" {
+  bucket = aws_s3_bucket.video_access_logs.id
 
   block_public_acls       = true
   block_public_policy     = true
@@ -76,8 +96,26 @@ resource "aws_s3_bucket_ownership_controls" "videos" {
   }
 }
 
+resource "aws_s3_bucket_ownership_controls" "video_access_logs" {
+  bucket = aws_s3_bucket.video_access_logs.id
+
+  rule {
+    object_ownership = "BucketOwnerEnforced"
+  }
+}
+
 resource "aws_s3_bucket_server_side_encryption_configuration" "videos" {
   bucket = aws_s3_bucket.videos.id
+
+  rule {
+    apply_server_side_encryption_by_default {
+      sse_algorithm = "AES256"
+    }
+  }
+}
+
+resource "aws_s3_bucket_server_side_encryption_configuration" "video_access_logs" {
+  bucket = aws_s3_bucket.video_access_logs.id
 
   rule {
     apply_server_side_encryption_by_default {
@@ -127,6 +165,31 @@ resource "aws_s3_bucket_lifecycle_configuration" "videos" {
   }
 }
 
+resource "aws_s3_bucket_lifecycle_configuration" "video_access_logs" {
+  bucket = aws_s3_bucket.video_access_logs.id
+
+  rule {
+    id     = "expire-access-logs"
+    status = "Enabled"
+
+    filter {
+      prefix = "video-bucket/"
+    }
+
+    expiration {
+      days = 90
+    }
+  }
+}
+
+resource "aws_s3_bucket_logging" "videos" {
+  bucket        = aws_s3_bucket.videos.id
+  target_bucket = aws_s3_bucket.video_access_logs.id
+  target_prefix = "video-bucket/"
+
+  depends_on = [aws_s3_bucket_policy.video_access_logs]
+}
+
 resource "aws_s3_bucket_cors_configuration" "videos" {
   bucket = aws_s3_bucket.videos.id
 
@@ -144,6 +207,21 @@ resource "aws_s3_bucket_policy" "videos" {
   policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.videos.arn,
+          "${aws_s3_bucket.videos.arn}/*",
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport" = "false"
+          }
+        }
+      },
       {
         Sid       = "VideoApiUpload"
         Effect    = "Allow"
@@ -189,6 +267,45 @@ resource "aws_s3_bucket_policy" "videos" {
           "s3:PutObject",
         ]
         Resource = "${aws_s3_bucket.videos.arn}/results/*"
+      },
+    ]
+  })
+}
+
+resource "aws_s3_bucket_policy" "video_access_logs" {
+  bucket = aws_s3_bucket.video_access_logs.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AllowS3ServerAccessLogDelivery"
+        Effect    = "Allow"
+        Principal = { Service = "logging.s3.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.video_access_logs.arn}/video-bucket/*"
+        Condition = {
+          ArnLike = {
+            "aws:SourceArn" = aws_s3_bucket.videos.arn
+          }
+          StringEquals = {
+            "aws:SourceAccount" = data.aws_caller_identity.current.account_id
+          }
+        }
+      },
+      {
+        Sid       = "DenyInsecureTransport"
+        Effect    = "Deny"
+        Principal = "*"
+        Action    = "s3:*"
+        Resource = [
+          aws_s3_bucket.video_access_logs.arn,
+          "${aws_s3_bucket.video_access_logs.arn}/*",
+        ]
+        Condition = {
+          Bool = {
+            "aws:SecureTransport" = "false"
+          }
+        }
       },
     ]
   })
