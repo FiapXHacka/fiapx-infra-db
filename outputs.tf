@@ -3,6 +3,16 @@ output "db_endpoint" {
   value       = aws_db_instance.this.address
 }
 
+output "video_bucket_name" {
+  description = "Private S3 bucket for uploaded videos and processed ZIP results"
+  value       = aws_s3_bucket.videos.id
+}
+
+output "video_bucket_arn" {
+  description = "ARN of the private S3 video bucket"
+  value       = aws_s3_bucket.videos.arn
+}
+
 output "db_port" {
   description = "RDS PostgreSQL port"
   value       = aws_db_instance.this.port
