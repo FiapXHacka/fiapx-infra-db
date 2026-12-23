@@ -244,11 +244,16 @@ resource "aws_s3_bucket_policy" "videos" {
         Resource  = "${aws_s3_bucket.videos.arn}/uploads/*"
       },
       {
-        Sid       = "VideoProcessorCheckBucket"
+        Sid       = "VideoProcessorListUploads"
         Effect    = "Allow"
         Principal = { AWS = var.video_processor_irsa_role_arn }
         Action    = ["s3:ListBucket"]
         Resource  = aws_s3_bucket.videos.arn
+        Condition = {
+          StringLike = {
+            "s3:prefix" = ["uploads/", "uploads/*"]
+          }
+        }
       },
       {
         Sid       = "VideoProcessorReadExistingResults"
