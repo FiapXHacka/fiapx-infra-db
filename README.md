@@ -145,7 +145,7 @@ Antes do `terraform plan`, informe a origem exata do front/demo e os ARNs das ro
 
 A variável CORS recebe uma lista JSON, por exemplo `["http://localhost:5173"]` durante desenvolvimento ou `["https://demo.example.com"]` quando o front estiver publicado. O CORS aceita somente `PUT` e `GET` dessas origens; não use `*`. Até existir uma origem publicada, mantenha apenas as origens locais necessárias para a página de teste.
 
-A política do bucket permite à `video-api` gravar e validar (HEAD) objetos em `uploads/` e ler `results/`; ao `video-processor`, ler e listar somente `uploads/` para o readiness check, consultar resultados existentes e gravar/gerenciar multipart em `results/`. Os outputs `video_bucket_name` e `video_bucket_arn` identificam o bucket para as aplicações.
+A política do bucket permite à `video-api` gravar e validar (HEAD) objetos em `uploads/` e ler `results/`; ao `video-processor`, ler `uploads/` para o readiness check, consultar resultados existentes e gravar/gerenciar multipart em `results/`. Ambas as roles têm `s3:ListBucket` sem condição de prefixo para que `HeadObject` em uma chave inexistente retorne `404`, em vez de `403`. Os outputs `video_bucket_name` e `video_bucket_arn` identificam o bucket para as aplicações.
 
 ## Destruição e custos
 
