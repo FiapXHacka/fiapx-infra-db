@@ -131,6 +131,28 @@ Os scripts de inicialização requerem saídas do Terraform, AWS CLI com permiss
 
 O `terraform init` precisa ter sido executado no checkout antes de rodar qualquer script `create-databases`, pois eles leem as saídas do estado Terraform.
 
+## Pipeline (GitHub Actions)
+
+O workflow `.github/workflows/terraform.yml` roda em todo PR e em todo push na `main`:
+
+| Job | Quando | O que faz |
+|---|---|---|
+| Format, lint & validate | PR e `main` | `terraform fmt -check`, TFLint (regras do Terraform e da AWS, `.tflint.hcl`) e `terraform validate`, sem credenciais AWS |
+| Plan | PR, com a role configurada | `terraform plan` com o state remoto e um comentário no PR, atualizado a cada push |
+| Terraform apply | push na `main`, com a role configurada | gera o plan, mostra no summary e aplica esse plan depois da aprovação do environment `aws` |
+
+Configuração no repositório (Settings → Secrets and variables → Actions → Variables):
+
+| Variável | Valor |
+|---|---|
+| `AWS_TERRAFORM_ROLE_ARN` | role assumida por OIDC (criada no `fiapx-infra-k8s`). Enquanto não existir, só o job de validação roda |
+| `TF_STATE_BUCKET` | bucket do state remoto (o mesmo de `backend.hcl`) |
+| `AWS_REGION` | opcional, padrão `us-east-1` |
+
+O environment `aws` precisa existir **com required reviewers e restrito à `main`** antes do primeiro apply; sem isso o GitHub o cria sem proteção e o apply roda sem aprovação. O state fica criptografado (`encrypt=true`) e travado por lockfile no S3.
+
+A criação dos bancos e papéis (`scripts/create-databases.*`) continua fora do pipeline: ela precisa rodar dentro da VPC (ver [Criação dos bancos lógicos](#criação-dos-bancos-lógicos)).
+
 ## Saídas e integração com o EKS
 
 `terraform output` exibe o endereço privado, a porta, os nomes dos bancos, o ARN do segredo mestre e um ARN de segredo por serviço com banco. Metadados sem segredo e os ARNs dos segredos dos serviços também são publicados como parâmetros SSM do tipo `String`.
