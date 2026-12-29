@@ -6,3 +6,14 @@ updates:
       interval: weekly
     commit-message:
       prefix: ci
+  # Terraform providers (the root module pins them; the modules inherit). Helm chart versions in helm_release are not
+  # tracked by Dependabot and are bumped by hand.
+  - package-ecosystem: terraform
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: build
+    # Team rule: only releases at least two weeks old (security fixes are bumped by hand).
+    cooldown:
+      default-days: 14
